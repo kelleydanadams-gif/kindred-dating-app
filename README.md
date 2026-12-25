@@ -25,3 +25,25 @@ Project URL and publishable key are in `supabase-config.js`. Publishable keys ar
 - Email confirmation and password recovery must be tested in the Supabase Auth settings.
 - Android availability is currently via the installable PWA; a Play Store Android package has not been built or published.
 - Hosting, email delivery, storage, and database usage can exceed free-tier limits. A zero-cost service cannot be guaranteed.
+
+## Account controls and moderation
+
+- Password recovery uses Supabase Auth email recovery. The app handles the PASSWORD_RECOVERY event and lets a member set a new password.
+- Members can delete their account from the profile panel. The app attempts to remove the member's avatar files and calls the self-service account-deletion RPC; related database records cascade with the Auth user.
+- Moderation reports are available only through the admin RPCs. The moderation queue is shown only when the signed-in user's Supabase Auth app_metadata claim kindred_admin is the boolean true.
+- Admin RPCs can review/close reports and suspend/reinstate members. Suspension is enforced by database policies for discovery, matches, conversations, messages, and avatar access.
+- Admin actions are recorded in the private private.moderation_actions table. Admin data is not exposed directly to ordinary authenticated users.
+
+### Configure the first administrator
+
+No administrator is assigned by default. After creating and confirming the operator's own account, an authorized project owner must set this Auth user's app_metadata claim to kindred_admin=true. Set it through the Supabase Dashboard's Auth user management or a trusted server-side admin process. Do not put a service-role key in the browser or expose it in this repository. Sign out and back in (or refresh the session) after changing app metadata so the new JWT contains the claim. The Moderation navigation item should then appear. Never grant this claim to an ordinary member.
+
+### Before opening to the public
+
+- Configure and test Supabase email confirmation, password recovery, allowed redirect URLs, and sender deliverability.
+- Assign at least one accountable administrator and staff the moderation queue; define escalation and response-time coverage.
+- Review legal.html with counsel and add the operator's legal identity and support contact before launch.
+- Complete real-account testing for signup, email confirmation, profile photo upload, like/match, messaging, report, block, suspension, recovery, and account deletion.
+- Independently verify the 18+ age assurance approach. The current implementation checks a supplied date of birth only; it is not identity verification.
+- Test the PWA install and offline behavior on target Android devices. A native Play Store package and iOS App Store listing are not included.
+- Review current free-tier limits and service terms. The project does not guarantee zero operating cost.
