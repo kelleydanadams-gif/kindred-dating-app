@@ -1,1 +1,18 @@
-{"name":"Kindred — Find your people","short_name":"Kindred","start_url":".","display":"standalone","background_color":"#fffdfb","theme_color":"#f8f1eb","description":"A welcoming, free 18+ community for dating and connection."}
+{
+  "name": "Kindred — Find your people",
+  "short_name": "Kindred",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#fffdfb",
+  "theme_color": "#f8f1eb",
+  "description": "A welcoming, free 18+ community for dating and connection.",
+  "scope": ".",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
