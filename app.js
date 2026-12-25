@@ -36,7 +36,50 @@ $("#forgot-password").onclick=async()=>{const email=$("#login-email").value.trim
 $("#signout").onclick=async()=>{await supabase.auth.signOut();hide("#profile-panel");await refreshAuth();notice("You are signed out.");};
 $("#delete-account").onclick=deleteOwnAccount;
 $("#password-reset-form").onsubmit=async e=>{e.preventDefault();const password=$("#reset-password").value;if(password.length<10){notice("Use at least 10 characters for your new password.","error");return;}const {error}=await supabase.auth.updateUser({password});if(error){notice(error.message,"error");return;}$("#password-reset-form").reset();hide("#password-reset-form");showAuth("login");notice("Password updated. Sign in with your new password.","success");};
-$("#profile-form").onsubmit=async e=>{e.preventDefault();if(!currentUser)return;let avatar_path=currentProfile?.avatar_path||null;const file=$("#avatar-file").files[0];if(file){if(file.size>5*1024*1024){notice("Profile photos must be 5 MB or smaller.","error");return;}const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";const path=currentUser.id+"/"+crypto.randomUUID()+"."+ext;if(!["image/jpeg","image/png","image/webp"].includes(file.type)){notice("Use a JPG, PNG, or WebP image.","error");return;}const {error:uploadError}=await supabase.storage.from("kindred-avatars").upload(path,file,{contentType:file.type,upsert:false});if(uploadError){notice(uploadError.message,"error");return;}avatar_path=path;}const interests=$("#edit-interests").value.split(",").map(x=>x.trim()).filter(Boolean).slice(0,20);const {error}=await supabase.from("profiles").update({display_name:$("#edit-name").value.trim(),city:$("#edit-city").value.trim(),bio:$("#edit-bio").value.trim(),interests,prompt_question:$("#edit-prompt-question").value.trim(),prompt_answer:$("#edit-prompt-answer").value.trim(),avatar_path,updated_at:new Date().toISOString()}).eq("id",currentUser.id);if(error){notice(error.message,"error");return;}if(file&&currentProfile?.avatar_path&&currentProfile.avatar_path!==avatar_path){await supabase.storage.from("kindred-avatars").remove([currentProfile.avatar_path]);}notice("Profile saved.","success");await loadProfile();await loadDiscover();};
+$("#profile-form").onsubmit=async e=>{
+ e.preventDefault();
+ const submit=$("#profile-form button[type='submit']");
+ if(submit.disabled)return;
+ submit.disabled=true;
+ const originalLabel=submit.textContent;
+ submit.textContent="Saving…";
+ notice("Saving your profile…");
+ try{
+  const {data:{user},error:authError}=await supabase.auth.getUser();
+  if(authError)throw authError;
+  if(!user){notice("Your session expired. Please sign in again, then save your profile.","error");showAuth("login");return;}
+  currentUser=user;
+  let avatar_path=currentProfile?.avatar_path||null;
+  const file=$("#avatar-file").files[0];
+  if(file){
+   if(file.size>5*1024*1024)throw new Error("Profile photos must be 5 MB or smaller.");
+   if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Use a JPG, PNG, or WebP image.");
+   const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+   const path=user.id+"/"+crypto.randomUUID()+"."+ext;
+   const {error:uploadError}=await supabase.storage.from("kindred-avatars").upload(path,file,{contentType:file.type,upsert:false});
+   if(uploadError)throw uploadError;
+   avatar_path=path;
+  }
+  const interests=$("#edit-interests").value.split(",").map(x=>x.trim()).filter(Boolean).slice(0,20);
+  const updates={display_name:$("#edit-name").value.trim(),city:$("#edit-city").value.trim(),bio:$("#edit-bio").value.trim(),interests,prompt_question:$("#edit-prompt-question").value.trim(),prompt_answer:$("#edit-prompt-answer").value.trim(),avatar_path,updated_at:new Date().toISOString()};
+  const {data:saved,error}=await supabase.from("profiles").update(updates).eq("id",user.id).select("id").maybeSingle();
+  if(error)throw error;
+  if(!saved)throw new Error("Kindred couldn't find your profile record. Please sign out and sign back in; if this continues, contact support.");
+  if(file&&currentProfile?.avatar_path&&currentProfile.avatar_path!==avatar_path){
+   const {error:removeError}=await supabase.storage.from("kindred-avatars").remove([currentProfile.avatar_path]);
+   if(removeError)console.warn("Old profile photo cleanup failed:",removeError.message);
+  }
+  await loadProfile();
+  await loadDiscover();
+  notice("Profile saved successfully.","success");
+ }catch(err){
+  console.error("Kindred profile save failed:",err);
+  notice("Couldn't save your profile: "+(err?.message||"Unexpected error"),"error");
+ }finally{
+  submit.disabled=false;
+  submit.textContent=originalLabel;
+ }
+};
 $("#content").addEventListener("click",async e=>{const like=e.target.closest(".like");if(like){if(!currentUser){showAuth("signup");return;}like.disabled=true;const {error}=await supabase.from("likes").insert({user_id:currentUser.id,liked_user_id:like.dataset.id,liked_prompt:like.dataset.prompt||null});if(error&&error.code!=="23505")notice(error.message,"error");else{like.textContent="♥ Liked";notice("Like sent. If they like you too, you'll match.","success");}return;}const safe=e.target.closest(".safety");if(safe){if(!currentUser){showAuth("login");return;}safetyTarget=safe.dataset.id;show("#safety-dialog");}});
 $("#matches").addEventListener("click",async e=>{const safe=e.target.closest(".safety");if(safe){if(!currentUser){showAuth("login");return;}safetyTarget=safe.dataset.id;show("#safety-dialog");return;}const btn=e.target.closest(".message-person");if(!btn)return;const {data,error}=await supabase.rpc("kindred_start_conversation",{target_user:btn.dataset.id});if(error){notice(error.message,"error");return;}switchView("messages");await loadConversations();const {data:p}=await supabase.from("profiles").select("display_name").eq("id",btn.dataset.id).maybeSingle();await openConversation(data,p?.display_name||"Kindred member");});
 $("#safety-dialog").querySelector("#report-submit").onclick=async()=>{if(!safetyTarget)return;const {error}=await supabase.from("reports").insert({reporter_id:currentUser.id,reported_user_id:safetyTarget,reason:$("#report-reason").value,details:$("#report-details").value});if(error){notice(error.message,"error");return;}$("#safety-dialog").close();notice("Report submitted. Thank you for helping keep Kindred safer.","success");};
